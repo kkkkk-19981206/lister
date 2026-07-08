@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>写真から出品文 自動生成ツール（メルカリ / ラクマ）</title>
+<style>
+  :root{
+    --bg:#f5f6f8; --card:#fff; --ink:#1a1a1a; --sub:#666;
+    --accent:#e60033; --accent2:#00a0e9; --line:#e3e5e8; --ok:#1a9e5c;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;
+    background:var(--bg);color:var(--ink);line-height:1.6}
+  header{background:#fff;border-bottom:1px solid var(--line);padding:16px 20px}
+  header h1{margin:0;font-size:18px}
+  header p{margin:4px 0 0;font-size:12px;color:var(--sub)}
+  .wrap{max-width:900px;margin:0 auto;padding:20px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
+  label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}
+  input[type=text],input[type=password],input[type=number],select,textarea{
+    width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font-size:14px;font-family:inherit}
+  textarea{min-height:70px;resize:vertical}
+  .row{display:flex;gap:12px;flex-wrap:wrap}
+  .row>div{flex:1;min-width:180px}
+  .drop{border:2px dashed #cfd3d8;border-radius:12px;padding:26px;text-align:center;color:var(--sub);
+    cursor:pointer;transition:.15s;background:#fafbfc}
+  .drop.drag{border-color:var(--accent);background:#fff2f4}
+  .thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .thumb{position:relative;width:84px;height:84px;border-radius:8px;overflow:hidden;border:1px solid var(--line)}
+  .thumb img{width:100%;height:100%;object-fit:cover}
+  .thumb button{position:absolute;top:2px;right:2px;background:rgba(0,0,0,.6);color:#fff;border:none;
+    border-radius:50%;width:20px;height:20px;cursor:pointer;font-size:12px;line-height:1}
+  .btn{display:inline-block;background:var(--accent);color:#fff;border:none;padding:12px 20px;
+    border-radius:8px;font-size:15px;font-weight:700;cursor:pointer}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn.sec{background:#f0f1f3;color:var(--ink)}
+  .tabs{display:flex;gap:8px;margin-bottom:12px}
+  .tab{padding:8px 16px;border-radius:20px;border:1px solid var(--line);background:#fff;cursor:pointer;font-weight:600;font-size:13px}
+  .tab.mer.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .tab.rak.on{background:var(--accent2);color:#fff;border-color:var(--accent2)}
+  .field{margin-bottom:12px}
+  .field .head{display:flex;justify-content:space-between;align-items:center}
+  .field .head span{font-size:12px;color:var(--sub)}
+  .copy{background:none;border:1px solid var(--line);border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer}
+  .copy.done{background:var(--ok);color:#fff;border-color:var(--ok)}
+  .out{background:#fafbfc;border:1px solid var(--line);border-radius:8px;padding:10px;white-space:pre-wrap;font-size:14px}
+  .muted{font-size:12px;color:var(--sub)}
+  .warn{background:#fff8e6;border:1px solid #ffe08a;border-radius:8px;padding:12px;font-size:12.5px;color:#7a5b00;margin-bottom:16px}
+  .spin{display:inline-block;width:16px;height:16px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:sp 1s linear infinite;vertical-align:-3px;margin-right:6px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  details summary{cursor:pointer;font-weight:600;font-size:13px}
+  a{color:var(--accent2)}
+</style>
+</head>
+<body>
+<header>
+  <h1>📸 写真から出品文 自動生成ツール</h1>
+  <p>メルカリ / ラクマ 向けに、商品名・説明文・カテゴリ・価格の目安を自動作成。投稿は手動で（規約順守）。</p>
+</header>
+<div class="wrap">
+
+  <div class="warn">
+    ⚠️ このツールは<strong>出品文を作るだけ</strong>で、自動で投稿はしません。メルカリ・ラクマは自動出品ツールを規約で禁止しており、個人アカウントの完全自動化はアカウント停止・売上金没収のリスクがあります。生成結果をコピペして、ご自身で投稿してください。
+  </div>
+
+  <!-- 設定 -->
+  <div class="card">
+    <details>
+      <summary>⚙️ 初回設定（Anthropic APIキー）</summary>
+      <label>APIキー（sk-ant-... ／ ブラウザ内にのみ保存されます）</label>
+      <input type="password" id="apiKey" placeholder="sk-ant-api03-...">
+      <p class="muted">キーは <a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com</a> で発行。この端末のブラウザにだけ保存され、外部には送られません（送信先はAnthropic APIのみ）。</p>
+    </details>
+  </div>
+
+  <!-- 入力 -->
+  <div class="card">
+    <label>① 商品写真をアップロード（複数可・最初の数枚をAIが解析）</label>
+    <div class="drop" id="drop">ここに写真をドラッグ＆ドロップ、またはタップして選択</div>
+    <input type="file" id="file" accept="image/*" multiple style="display:none">
+    <div class="thumbs" id="thumbs"></div>
+
+    <div class="row" style="margin-top:8px">
+      <div>
+        <label>② 商品の状態</label>
+        <select id="cond">
+          <option>新品、未使用</option>
+          <option>未使用に近い</option>
+          <option selected>目立った傷や汚れなし</option>
+          <option>やや傷や汚れあり</option>
+          <option>傷や汚れあり</option>
+          <option>全体的に状態が悪い</option>
+        </select>
+      </div>
+      <div>
+        <label>③ 希望価格（任意・空欄ならAIが相場を提案）</label>
+        <input type="number" id="price" placeholder="例）2500">
+      </div>
+    </div>
+    <label>④ 補足メモ（任意：ブランド・型番・購入時期・サイズなど分かる範囲で）</label>
+    <textarea id="note" placeholder="例）2年前にユニクロで購入。Mサイズ。数回着用。目立つ汚れなし。"></textarea>
+
+    <div style="margin-top:14px">
+      <button class="btn" id="gen">✨ 出品文を生成する</button>
+    </div>
+  </div>
+
+  <!-- 出力 -->
+  <div class="card" id="result" style="display:none">
+    <div class="tabs">
+      <div class="tab mer on" id="tabMer">メルカリ</div>
+      <div class="tab rak" id="tabRak">ラクマ</div>
+    </div>
+    <div id="panelMer"></div>
+    <div id="panelRak" style="display:none"></div>
+  </div>
+
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+let images = []; // {b64, media_type, url}
+
+// APIキー保存
+const keyInput = $('#apiKey');
+keyInput.value = localStorage.getItem('anth_key') || '';
+keyInput.addEventListener('input', ()=>localStorage.setItem('anth_key', keyInput.value.trim()));
+
+// ドロップ領域
+const drop = $('#drop'), fileInput = $('#file');
+drop.addEventListener('click', ()=>fileInput.click());
+drop.addEventListener('dragover', e=>{e.preventDefault();drop.classList.add('drag')});
+drop.addEventListener('dragleave', ()=>drop.classList.remove('drag'));
+drop.addEventListener('drop', e=>{e.preventDefault();drop.classList.remove('drag');addFiles(e.dataTransfer.files)});
+fileInput.addEventListener('change', e=>addFiles(e.target.files));
+
+function addFiles(list){
+  [...list].filter(f=>f.type.startsWith('image/')).forEach(f=>{
+    const reader = new FileReader();
+    reader.onload = () => {
+      const b64 = reader.result.split(',')[1];
+      images.push({b64, media_type:f.type, url:reader.result});
+      renderThumbs();
+    };
+    reader.readAsDataURL(f);
+  });
+}
+function renderThumbs(){
+  const t = $('#thumbs'); t.innerHTML='';
+  images.forEach((im,i)=>{
+    const d=document.createElement('div');d.className='thumb';
+    d.innerHTML=`<img src="${im.url}"><button onclick="rm(${i})">×</button>`;
+    t.appendChild(d);
+  });
+}
+function rm(i){images.splice(i,1);renderThumbs()}
+
+// 生成
+$('#gen').addEventListener('click', generate);
+async function generate(){
+  const key = keyInput.value.trim();
+  if(!key){alert('先に「初回設定」でAPIキーを入力してください');return}
+  if(images.length===0){alert('写真を1枚以上アップロードしてください');return}
+
+  const btn=$('#gen'); btn.disabled=true; btn.innerHTML='<span class="spin"></span>解析中…';
+
+  const cond=$('#cond').value, price=$('#price').value.trim(), note=$('#note').value.trim();
+  const prompt = `あなたはフリマアプリの出品のプロです。添付の商品写真を見て、メルカリとラクマそれぞれに最適な出品情報を作成してください。
+
+商品の状態: ${cond}
+${price?`出品者の希望価格: ${price}円`:'希望価格: 未指定（相場から適正価格を提案してください）'}
+${note?`補足メモ: ${note}`:''}
+
+以下のJSONだけを出力してください（前後に説明文やコードブロックは付けない）:
+{
+  "mercari": {
+    "title": "40文字以内・検索されやすいキーワードを含む商品名",
+    "description": "メルカリ向けの説明文。商品の特徴・状態・サイズ等・注意点・購入を後押しする一文を含める。改行で読みやすく。",
+    "category": "推定カテゴリ（大>中>小 の形式）",
+    "brand": "ブランド名（不明なら空文字）",
+    "size": "サイズ（該当なければ空文字）",
+    "price": 数値（円・送料込み想定の推奨価格）,
+    "price_reason": "その価格にした根拠を1〜2文",
+    "hashtags": "#タグ を半角スペース区切りで5個程度"
+  },
+  "rakuma": {
+    "title": "ラクマ向け商品名（40文字以内）",
+    "description": "ラクマ向け説明文。ラクマは値引き交渉やクーポン文化が強めなので、その点も自然に踏まえる。",
+    "category": "推定カテゴリ",
+    "brand": "ブランド名（不明なら空文字）",
+    "size": "サイズ（なければ空文字）",
+    "price": 数値（ラクマ手数料を踏まえた推奨価格）,
+    "price_reason": "根拠を1〜2文",
+    "hashtags": "#タグ 5個程度"
+  }
+}`;
+
+  const content = [{type:"text", text:prompt}];
+  images.slice(0,4).forEach(im=>content.push({
+    type:"image", source:{type:"base64", media_type:im.media_type, data:im.b64}
+  }));
+
+  try{
+    const res = await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',
+      headers:{
+        'content-type':'application/json',
+        'x-api-key':key,
+        'anthropic-version':'2023-06-01',
+        'anthropic-dangerous-direct-browser-access':'true'
+      },
+      body:JSON.stringify({
+        model:'claude-sonnet-4-5-20250929',
+        max_tokens:2000,
+        messages:[{role:'user', content}]
+      })
+    });
+    if(!res.ok){const t=await res.text();throw new Error(t)}
+    const data = await res.json();
+    let txt = data.content[0].text.trim();
+    txt = txt.replace(/^```json\s*/i,'').replace(/^```\s*/,'').replace(/```$/,'').trim();
+    const j = JSON.parse(txt);
+    render(j);
+  }catch(err){
+    alert('エラーが発生しました:\n'+err.message);
+  }finally{
+    btn.disabled=false; btn.textContent='✨ 出品文を生成する';
+  }
+}
+
+function field(label, value){
+  const id='f'+Math.random().toString(36).slice(2,8);
+  return `<div class="field">
+    <div class="head"><label style="margin:0">${label}</label>
+      <button class="copy" data-t="${id}">コピー</button></div>
+    <div class="out" id="${id}">${(value??'').toString().replace(/</g,'&lt;')}</div>
+  </div>`;
+}
+function panel(d){
+  return field('商品名', d.title)
+    + field('説明文', d.description)
+    + field('カテゴリ', d.category)
+    + field('ブランド', d.brand||'（なし）')
+    + field('サイズ', d.size||'（なし）')
+    + field('推奨価格', d.price+'円　— '+ (d.price_reason||''))
+    + field('ハッシュタグ', d.hashtags);
+}
+function render(j){
+  $('#result').style.display='block';
+  $('#panelMer').innerHTML = panel(j.mercari);
+  $('#panelRak').innerHTML = panel(j.rakuma);
+  bindCopy();
+  $('#result').scrollIntoView({behavior:'smooth'});
+}
+function bindCopy(){
+  document.querySelectorAll('.copy').forEach(b=>{
+    b.onclick=()=>{
+      const el=document.getElementById(b.dataset.t);
+      navigator.clipboard.writeText(el.textContent);
+      b.textContent='コピー済み';b.classList.add('done');
+      setTimeout(()=>{b.textContent='コピー';b.classList.remove('done')},1500);
+    };
+  });
+}
+
+// タブ
+$('#tabMer').onclick=()=>{$('#tabMer').classList.add('on');$('#tabRak').classList.remove('on');
+  $('#panelMer').style.display='block';$('#panelRak').style.display='none'};
+$('#tabRak').onclick=()=>{$('#tabRak').classList.add('on');$('#tabMer').classList.remove('on');
+  $('#panelRak').style.display='block';$('#panelMer').style.display='none'};
+</script>
+</body>
+</html>
